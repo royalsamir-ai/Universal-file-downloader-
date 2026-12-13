@@ -24,6 +24,8 @@ def download_media(url: str, out_dir: str = "downloads") -> str:
     cmd = [
         "yt-dlp",
         "--no-playlist",
+        "--js-runtimes", "node",
+        "--extractor-args", "youtube:player_client=android,ios,mweb",
         "-f", "bv*[filesize<1950M]+ba/b[filesize<1950M]/b",
         "--merge-output-format", "mp4",
         "-o", template,
@@ -164,4 +166,21 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:
+        if USER_ID and str(USER_ID) != "0":
+            msg = str(exc)
+            if "Sign in to confirm" in msg or "CalledProcessError" in type(exc).__name__:
+                text = "❌ Cloud server could not download this link (YouTube/site blocked datacenter IP without cookies)."
+            else:
+                text = f"❌ Cloud download failed: {msg[:180]}"
+            try:
+                requests.post(
+                    f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+                    json={"chat_id": str(USER_ID), "text": text},
+                    timeout=15,
+                )
+            except Exception:
+                pass
+        raise
