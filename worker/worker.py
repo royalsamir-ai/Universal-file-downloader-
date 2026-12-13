@@ -41,6 +41,7 @@ def upload_via_bot_api(filepath: str, caption: str) -> None:
     field = "video" if is_video else "document"
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/{method}"
 
+    # Upload to Storage Channel first to get file_id
     with open(filepath, "rb") as f:
         data = {"chat_id": str(STORAGE_CHANNEL_ID), "caption": caption}
         if is_video:
@@ -51,24 +52,51 @@ def upload_via_bot_api(filepath: str, caption: str) -> None:
     if not resp.ok or not res_json.get("ok"):
         raise RuntimeError(f"Bot API upload failed: {res_json}")
 
+    # Forward/send directly to USER_ID using the uploaded file_id (bots don't receive own channel_post webhooks)
+    if USER_ID and str(USER_ID) != "0":
+        msg = res_json.get("result", {})
+        file_id = (msg.get("video") or msg.get("document") or {}).get("file_id")
+        if file_id:
+            payload = {
+                "chat_id": str(USER_ID),
+                field: file_id,
+                "caption": "✅ Verified! Here is your HD download:",
+            }
+            if is_video:
+                payload["supports_streaming"] = True
+            requests.post(url, json=payload, timeout=30)
+
 
 def upload_via_pyrogram(filepath: str, caption: str) -> None:
     is_video = filepath.lower().endswith((".mp4", ".mov", ".mkv", ".webm"))
     app = Client("worker_bot", api_id=API_ID, api_hash=API_HASH, bot_token=BOT_TOKEN, in_memory=True)
     with app:
         if is_video:
-            app.send_video(
+            sent = app.send_video(
                 chat_id=STORAGE_CHANNEL_ID,
                 video=filepath,
                 caption=caption,
                 supports_streaming=True,
             )
+            if USER_ID and str(USER_ID) != "0":
+                app.send_video(
+                    chat_id=int(USER_ID),
+                    video=sent.video.file_id,
+                    caption="✅ Verified! Here is your HD download:",
+                    supports_streaming=True,
+                )
         else:
-            app.send_document(
+            sent = app.send_document(
                 chat_id=STORAGE_CHANNEL_ID,
                 document=filepath,
                 caption=caption,
             )
+            if USER_ID and str(USER_ID) != "0":
+                app.send_document(
+                    chat_id=int(USER_ID),
+                    document=sent.document.file_id,
+                    caption="✅ Verified! Here is your HD download:",
+                )
 
 
 def main():
