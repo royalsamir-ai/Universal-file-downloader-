@@ -1,0 +1,37 @@
+name: Heavy 2GB Downloader (Tier-2)
+
+on:
+  repository_dispatch:
+    types: [download_heavy]
+
+jobs:
+  download-and-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Install Python dependencies
+        run: pip install --no-cache-dir yt-dlp pyrogram tgcrypto
+
+      - name: Run 2GB Downloader & Pyrogram Uploader
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          TASK_ID: ${{ github.event.client_payload.task_id }}
+          USER_ID: ${{ github.event.client_payload.user_id }}
+          URL_HASH: ${{ github.event.client_payload.url_hash }}
+          TARGET_URL: ${{ github.event.client_payload.url }}
+          STORAGE_CHANNEL_ID: ${{ github.event.client_payload.storage_channel_id }}
+        run: python worker/worker.py

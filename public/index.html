@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Universal File Downloader</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://sad.adsgram.ai/js/sad.min.js" async></script>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --card: #141923;
+      --border: #232b3b;
+      --text: #f3f6fc;
+      --muted: #93a1b8;
+      --accent: #3b82f6;
+      --accent-2: #8b5cf6;
+      --success: #10b981;
+      --warn: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow-x: hidden;
+    }
+
+    .app {
+      min-height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .ads-shell {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      text-align: center;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.14);
+      color: #60a5fa;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      font-size: 21px;
+      font-weight: 700;
+      line-height: 1.3;
+      margin-bottom: 8px;
+    }
+
+    .subtitle {
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.5;
+      margin-bottom: 20px;
+    }
+
+    .steps {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      margin-bottom: 20px;
+    }
+
+    .step-pill {
+      flex: 1;
+      height: 8px;
+      border-radius: 999px;
+      background: #1f2737;
+      transition: background 0.25s ease;
+    }
+
+    .step-pill.done {
+      background: var(--success);
+    }
+
+    .step-pill.active {
+      background: var(--accent);
+    }
+
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 14px;
+      padding: 15px 18px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      cursor: pointer;
+      transition: opacity 0.2s ease, transform 0.1s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.985);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .cooldown-wrap {
+      display: none;
+      margin-top: 16px;
+      text-align: left;
+    }
+
+    .cooldown-wrap.visible {
+      display: block;
+    }
+
+    .cooldown-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: #1f2737;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--warn), var(--success));
+      transition: width 0.1s linear;
+    }
+
+    .status-msg {
+      margin-top: 14px;
+      font-size: 13px;
+      color: var(--muted);
+      min-height: 18px;
+    }
+
+    .status-msg.error {
+      color: #f87171;
+    }
+
+    .status-msg.ok {
+      color: var(--success);
+    }
+
+    /* CPI Offerwall Layout */
+    .cpi-shell {
+      display: none;
+      flex-direction: column;
+      height: 100vh;
+      width: 100%;
+    }
+
+    .cpi-shell.visible {
+      display: flex;
+    }
+
+    .cpi-banner {
+      background: linear-gradient(135deg, #172033, #1d1536);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 14px;
+      font-size: 13px;
+      line-height: 1.4;
+      color: var(--text);
+    }
+
+    .cpi-banner strong {
+      color: #a78bfa;
+    }
+
+    .cpi-frame {
+      flex: 1;
+      width: 100%;
+      border: none;
+      background: #0f141e;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- ADS MODE -->
+    <div id="adsShell" class="ads-shell hidden">
+      <div class="card">
+        <div class="badge" id="adsBadge">🎬 Rewarded Unlock</div>
+        <h1 id="adsTitle">Unlock Your HD Download</h1>
+        <p class="subtitle" id="adsSubtitle">
+          Watch a short video ad to send your file directly to Telegram.
+        </p>
+
+        <div class="steps" id="stepsContainer"></div>
+
+        <button id="watchBtn" class="btn">Watch Ad 1</button>
+
+        <div id="cooldownWrap" class="cooldown-wrap">
+          <div class="cooldown-label">
+            <span>Preparing next ad...</span>
+            <span id="cooldownSec">3.0s</span>
+          </div>
+          <div class="progress-track">
+            <div id="cooldownFill" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <div id="adsStatus" class="status-msg"></div>
+      </div>
+    </div>
+
+    <!-- CPI OFFERWALL MODE -->
+    <div id="cpiShell" class="cpi-shell">
+      <div class="cpi-banner">
+        <strong>👑 7-Day Ad-Free VIP:</strong> Install &amp; open any 1 free app below. Your 7-Day Ad-Free VIP &amp; pending video will unlock automatically within 60 seconds!
+      </div>
+      <iframe id="cpiFrame" class="cpi-frame" allow="clipboard-write; autoplay"></iframe>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (tg) {
+        tg.ready();
+        tg.expand();
+        if (tg.setHeaderColor) tg.setHeaderColor('#0b0e14');
+        if (tg.setBackgroundColor) tg.setBackgroundColor('#0b0e14');
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const mode = params.get('mode') === 'cpi' ? 'cpi' : 'ads';
+      const requiredCount = Math.max(1, Math.min(2, Number(params.get('count') || 1)));
+      const taskId = params.get('task_id') || '';
+
+      function callServerless(name, payload) {
+        return new Promise((resolve, reject) => {
+          if (!tg || !tg.Serverless || typeof tg.Serverless.call !== 'function') {
+            reject(new Error('Open this page inside Telegram to continue.'));
+            return;
+          }
+          tg.Serverless.call(name, payload || {}, function (err, result) {
+            if (err) {
+              reject(new Error(err.message || 'Server error'));
+            } else {
+              resolve(result);
+            }
+          });
+        });
+      }
+
+      function loadMonetagScript(zoneId) {
+        return new Promise((resolve) => {
+          if (!zoneId || zoneId.includes('YOUR_MONETAG')) {
+            resolve(false);
+            return;
+          }
+          const fnName = 'show_' + zoneId;
+          if (typeof window[fnName] === 'function') {
+            resolve(true);
+            return;
+          }
+          const s = document.createElement('script');
+          s.src = 'https://libtl.com/sdk.js';
+          s.setAttribute('data-zone', zoneId);
+          s.setAttribute('data-sdk', fnName);
+          s.async = true;
+          s.onload = () => resolve(typeof window[fnName] === 'function');
+          s.onerror = () => resolve(false);
+          document.head.appendChild(s);
+        });
+      }
+
+      async function playSingleAd(config) {
+        const monetagFnName = 'show_' + config.monetagZoneId;
+        if (typeof window[monetagFnName] === 'function') {
+          try {
+            await window[monetagFnName]();
+            return 'monetag';
+          } catch (e) {
+            console.warn('Monetag failed, trying Adsgram fallback:', e);
+          }
+        }
+
+        if (window.Adsgram && config.adsgramBlockId && !config.adsgramBlockId.includes('YOUR_ADSGRAM')) {
+          const controller = window.Adsgram.init({ blockId: String(config.adsgramBlockId) });
+          await controller.show();
+          return 'adsgram';
+        }
+
+        throw new Error('No ad network available right now. Please try again in a moment.');
+      }
+
+      function runCooldown(seconds) {
+        return new Promise((resolve) => {
+          const wrap = document.getElementById('cooldownWrap');
+          const fill = document.getElementById('cooldownFill');
+          const secEl = document.getElementById('cooldownSec');
+          wrap.classList.add('visible');
+
+          const totalMs = seconds * 1000;
+          const start = Date.now();
+          const timer = setInterval(() => {
+            const elapsed = Date.now() - start;
+            const pct = Math.min(100, (elapsed / totalMs) * 100);
+            const remaining = Math.max(0, (totalMs - elapsed) / 1000);
+            fill.style.width = pct + '%';
+            secEl.textContent = remaining.toFixed(1) + 's';
+            if (elapsed >= totalMs) {
+              clearInterval(timer);
+              wrap.classList.remove('visible');
+              fill.style.width = '0%';
+              resolve();
+            }
+          }, 50);
+        });
+      }
+
+      async function initAdsMode(config) {
+        const adsShell = document.getElementById('adsShell');
+        const stepsContainer = document.getElementById('stepsContainer');
+        const watchBtn = document.getElementById('watchBtn');
+        const statusEl = document.getElementById('adsStatus');
+        const subtitleEl = document.getElementById('adsSubtitle');
+
+        adsShell.classList.remove('hidden');
+        subtitleEl.textContent =
+          requiredCount === 1
+            ? 'Watch 1 short rewarded ad to send your HD file to Telegram.'
+            : 'Watch 2 short rewarded ads (3s cooldown between ads) to unlock your HD file.';
+
+        let adsWatched = 0;
+
+        function renderSteps() {
+          stepsContainer.innerHTML = '';
+          for (let i = 0; i < requiredCount; i++) {
+            const pill = document.createElement('div');
+            pill.className = 'step-pill' + (i < adsWatched ? ' done' : i === adsWatched ? ' active' : '');
+            stepsContainer.appendChild(pill);
+          }
+          watchBtn.textContent =
+            adsWatched < requiredCount
+              ? `🎬 Watch Ad ${adsWatched + 1} of ${requiredCount}`
+              : '✅ Verifying & Sending File...';
+        }
+
+        renderSteps();
+        await loadMonetagScript(config.monetagZoneId);
+
+        watchBtn.addEventListener('click', async () => {
+          if (adsWatched >= requiredCount) return;
+          watchBtn.disabled = true;
+          statusEl.className = 'status-msg';
+          statusEl.textContent = 'Loading rewarded ad...';
+
+          try {
+            await playSingleAd(config);
+            adsWatched += 1;
+            renderSteps();
+
+            if (adsWatched < requiredCount) {
+              statusEl.textContent = 'Ad completed! Please wait for cooldown...';
+              await runCooldown(3);
+              watchBtn.disabled = false;
+              statusEl.textContent = 'Ready for next ad.';
+            } else {
+              statusEl.textContent = 'Verifying reward & sending file to your chat...';
+              await callServerless('verifyAd', { taskId, adsWatched });
+              statusEl.className = 'status-msg ok';
+              statusEl.textContent = '🎉 Unlocked! Check your Telegram chat.';
+              setTimeout(() => {
+                if (tg) tg.close();
+              }, 900);
+            }
+          } catch (err) {
+            statusEl.className = 'status-msg error';
+            statusEl.textContent = err.message || 'Ad was skipped or failed. Please try again.';
+            watchBtn.disabled = false;
+          }
+        });
+      }
+
+      function initCpiMode(config) {
+        const cpiShell = document.getElementById('cpiShell');
+        const cpiFrame = document.getElementById('cpiFrame');
+        cpiShell.classList.add('visible');
+
+        const baseUrl = config.cpiOfferwallUrl || '';
+        const sep = baseUrl.includes('?') ? '&' : '?';
+        cpiFrame.src = `${baseUrl}${sep}subid=${encodeURIComponent(String(config.userId))}`;
+
+        // Poll VIP status every 5 seconds so Mini App closes automatically once postback fires
+        const pollTimer = setInterval(async () => {
+          try {
+            const res = await callServerless('checkVip', {});
+            if (res && res.isVip) {
+              clearInterval(pollTimer);
+              if (tg && tg.showAlert) {
+                tg.showAlert('🎉 7-Day Unlimited VIP Activated! Closing Mini App...', () => tg.close());
+              } else if (tg) {
+                tg.close();
+              }
+            }
+          } catch {
+            // Ignore transient poll errors
+          }
+        }, 5000);
+      }
+
+      async function boot() {
+        try {
+          const config = await callServerless('getConfig', {});
+          if (mode === 'cpi') {
+            initCpiMode(config);
+          } else {
+            await initAdsMode(config);
+          }
+        } catch (err) {
+          document.getElementById('adsShell').classList.remove('hidden');
+          document.getElementById('watchBtn').disabled = true;
+          const statusEl = document.getElementById('adsStatus');
+          statusEl.className = 'status-msg error';
+          statusEl.textContent = err.message || 'Failed to initialize Mini App.';
+        }
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

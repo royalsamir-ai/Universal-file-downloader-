@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Universal Stream &amp; File Downloader</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdn.plyr.io/3.7.8/plyr.css" />
+  <script src="https://cdn.plyr.io/3.7.8/plyr.polyfilled.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+  <script src="https://libtl.com/sdk.js" data-zone="12479167" data-sdk="show_12479167" async></script>
+  <script src="https://sad.adsgram.ai/js/sad.min.js" async></script>
+  <style>
+    body { background: #090c12; color: #f1f5f9; }
+    .plyr { border-radius: 14px; overflow: hidden; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start p-4 pb-10">
+  <div class="w-full max-w-md space-y-4">
+    <!-- Header Card -->
+    <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <span class="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-blue-500/15 text-blue-400">
+          ⚡ 3-Tier HD Engine
+        </span>
+        <span id="sizeBadge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">
+          Loading...
+        </span>
+      </div>
+      <h1 id="mediaTitle" class="text-lg font-bold leading-snug text-white">
+        Loading your file...
+      </h1>
+      <p id="statusLine" class="text-xs text-slate-400 mt-1.5"></p>
+    </div>
+
+    <!-- Locked State: Ad Unlock -->
+    <div id="lockedBox" class="hidden bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4">
+      <button id="unlockBtn"
+        class="w-full py-3.5 px-4 rounded-xl font-bold text-white bg-gradient-to-r from-blue-600 to-violet-600 active:scale-[0.99] transition disabled:opacity-50">
+        🔓 Unlock Video &amp; Download (0/0 Ads Watched)
+      </button>
+
+      <div id="cooldownBox" class="hidden space-y-1.5">
+        <div class="flex justify-between text-xs text-slate-400">
+          <span>Cooldown before next ad...</span>
+          <span id="cooldownTimer">3.0s</span>
+        </div>
+        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+          <div id="cooldownBar" class="h-full bg-gradient-to-r from-amber-500 to-emerald-500 w-0 transition-all duration-75"></div>
+        </div>
+      </div>
+
+      <p id="adFeedback" class="text-xs text-center text-slate-400 min-h-[16px]"></p>
+    </div>
+
+    <!-- Unlocked State: 3 Action Buttons + Player -->
+    <div id="unlockedBox" class="hidden space-y-3">
+      <div id="playerWrap" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-2">
+        <video id="videoPlayer" playsinline controls class="w-full rounded-xl"></video>
+      </div>
+
+      <button id="btnWatchOnline"
+        class="w-full py-3.5 px-4 rounded-xl font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 active:scale-[0.99] transition">
+        ▶️ Watch Online (HD Player)
+      </button>
+
+      <button id="btnChromeDownload"
+        class="w-full py-3.5 px-4 rounded-xl font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 active:scale-[0.99] transition">
+        🚀 Download in Chrome (2GB+ Turbo)
+      </button>
+
+      <button id="btnSendChat"
+        class="w-full py-3.5 px-4 rounded-xl font-bold text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-700 active:scale-[0.99] transition">
+        📩 Send File to Telegram Chat
+      </button>
+
+      <p id="actionFeedback" class="text-xs text-center text-slate-300 min-h-[16px]"></p>
+    </div>
+
+    <!-- VIP Escalation Card -->
+    <div id="vipCard" class="bg-gradient-to-br from-slate-900 to-indigo-950/60 border border-indigo-500/30 rounded-2xl p-4 space-y-3">
+      <div class="text-sm font-semibold text-indigo-200">
+        👑 Tired of Ads? Invite 3 Friends or Complete 1 App Task for VIP
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="btnRefer"
+          class="py-2.5 px-3 rounded-xl text-xs font-bold bg-indigo-600/80 hover:bg-indigo-600 text-white">
+          🎁 Invite 3 Friends
+        </button>
+        <button id="btnOfferwall"
+          class="py-2.5 px-3 rounded-xl text-xs font-bold bg-violet-600/80 hover:bg-violet-600 text-white">
+          📲 1 App = VIP
+        </button>
+      </div>
+    </div>
+
+    <!-- Admin Panel View (?admin=1) -->
+    <div id="adminBox" class="hidden space-y-4">
+      <div class="grid grid-cols-2 gap-2.5">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+          <div class="text-xs text-slate-400">Total Users</div>
+          <div id="statUsers" class="text-xl font-bold text-white">-</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+          <div class="text-xs text-slate-400">Active VIPs</div>
+          <div id="statVips" class="text-xl font-bold text-amber-400">-</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+          <div class="text-xs text-slate-400">Today Downloads</div>
+          <div id="statToday" class="text-xl font-bold text-emerald-400">-</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+          <div class="text-xs text-slate-400">Total Downloads</div>
+          <div id="statTotal" class="text-xl font-bold text-blue-400">-</div>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="text-sm font-bold text-white">👑 Grant / Revoke VIP</div>
+        <div class="flex gap-2">
+          <input id="vipUserId" type="number" placeholder="User Telegram ID"
+            class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+          <input id="vipHours" type="number" value="168" placeholder="Hours"
+            class="w-20 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnGrantVip" class="py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white">Grant VIP</button>
+          <button id="btnRevokeVip" class="py-2 rounded-xl text-xs font-bold bg-rose-600 text-white">Revoke VIP</button>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="text-sm font-bold text-white">📢 Broadcast Message</div>
+        <textarea id="broadcastText" rows="3" placeholder="Message to all bot users..."
+          class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-white"></textarea>
+        <button id="btnBroadcast" class="w-full py-2.5 rounded-xl text-xs font-bold bg-blue-600 text-white">Send Broadcast</button>
+      </div>
+
+      <p id="adminFeedback" class="text-xs text-center text-emerald-400 min-h-[16px]"></p>
+    </div>
+  </div>
+
+  <!-- CPI Offerwall Modal -->
+  <div id="cpiModal" class="hidden fixed inset-0 z-50 bg-black/85 flex flex-col">
+    <div class="flex items-center justify-between px-4 py-3 bg-slate-900 border-b border-slate-800">
+      <span class="text-sm font-bold text-violet-300">📲 Complete 1 Free App Task for VIP</span>
+      <button id="closeCpiModal" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200">Close</button>
+    </div>
+    <iframe id="cpiFrame" class="flex-1 w-full border-none bg-slate-950" allow="clipboard-write; autoplay"></iframe>
+  </div>
+
+  <script>
+    (function () {
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (tg) {
+        tg.ready();
+        tg.expand();
+        if (tg.setHeaderColor) tg.setHeaderColor('#090c12');
+        if (tg.setBackgroundColor) tg.setBackgroundColor('#090c12');
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const taskId = params.get('task') || params.get('task_id') || '';
+      const isAdminMode = params.get('admin') === '1';
+
+      let taskData = null;
+      let plyrInstance = null;
+      let hlsInstance = null;
+
+      function callServerless(name, payload) {
+        return new Promise((resolve, reject) => {
+          if (!tg || !tg.Serverless || typeof tg.Serverless.call !== 'function') {
+            reject(new Error('Open inside Telegram Mini App to continue.'));
+            return;
+          }
+          tg.Serverless.call(name, payload || {}, function (err, res) {
+            if (err) reject(new Error(err.message || 'Server error'));
+            else resolve(res);
+          });
+        });
+      }
+
+      function loadMonetag(zoneId) {
+        return new Promise((resolve) => {
+          if (!zoneId || zoneId.includes('<YOUR_')) return resolve(false);
+          const fnName = 'show_' + zoneId;
+          if (typeof window[fnName] === 'function') return resolve(true);
+          const s = document.createElement('script');
+          s.src = 'https://libtl.com/sdk.js';
+          s.setAttribute('data-zone', zoneId);
+          s.setAttribute('data-sdk', fnName);
+          s.async = true;
+          s.onload = () => resolve(typeof window[fnName] === 'function');
+          s.onerror = () => resolve(false);
+          document.head.appendChild(s);
+        });
+      }
+
+      async function playRewardedAd(data) {
+        const fnName = 'show_' + data.monetagZoneId;
+        if (typeof window[fnName] === 'function') {
+          try {
+            await window[fnName]();
+            return 'monetag';
+          } catch (err) {
+            console.warn('Monetag fallback to Adsgram:', err);
+          }
+        }
+        if (window.Adsgram && data.adsgramBlockId && !data.adsgramBlockId.includes('<YOUR_')) {
+          const ctrl = window.Adsgram.init({ blockId: String(data.adsgramBlockId) });
+          await ctrl.show();
+          return 'adsgram';
+        }
+        throw new Error('No ad available right now. Please try again in a few seconds.');
+      }
+
+      function runVisualCooldown(seconds) {
+        return new Promise((resolve) => {
+          const box = document.getElementById('cooldownBox');
+          const bar = document.getElementById('cooldownBar');
+          const timerEl = document.getElementById('cooldownTimer');
+          box.classList.remove('hidden');
+          const total = seconds * 1000;
+          const start = Date.now();
+          const iv = setInterval(() => {
+            const elapsed = Date.now() - start;
+            const pct = Math.min(100, (elapsed / total) * 100);
+            const rem = Math.max(0, (total - elapsed) / 1000);
+            bar.style.width = pct + '%';
+            timerEl.textContent = rem.toFixed(1) + 's';
+            if (elapsed >= total) {
+              clearInterval(iv);
+              box.classList.add('hidden');
+              bar.style.width = '0%';
+              resolve();
+            }
+          }, 50);
+        });
+      }
+
+      function renderUI(data) {
+        taskData = data;
+        document.getElementById('mediaTitle').textContent = data.title || 'HD Media';
+        document.getElementById('sizeBadge').textContent =
+          data.fileSizeMb > 0 ? `~${data.fileSizeMb} MB` : 'Cloud / Stream';
+
+        const lockedBox = document.getElementById('lockedBox');
+        const unlockedBox = document.getElementById('unlockedBox');
+        const statusLine = document.getElementById('statusLine');
+
+        if (data.unlocked) {
+          lockedBox.classList.add('hidden');
+          unlockedBox.classList.remove('hidden');
+          statusLine.textContent = data.isVip
+            ? '👑 VIP Unlocked — Zero Ads!'
+            : '✅ Unlocked — Choose how to watch or download below.';
+
+          const hasUrl = Boolean(data.directUrl || data.streamtapeUrl);
+          document.getElementById('btnWatchOnline').disabled = !data.directUrl;
+          document.getElementById('btnChromeDownload').disabled = !hasUrl;
+        } else {
+          unlockedBox.classList.add('hidden');
+          lockedBox.classList.remove('hidden');
+          statusLine.textContent = `Watch ${data.requiredAds} short ad(s) to unlock streaming & 2GB+ download.`;
+          document.getElementById('unlockBtn').textContent =
+            `🔓 Unlock Video & Download (${data.adsWatched}/${data.requiredAds} Ads Watched)`;
+        }
+      }
+
+      document.getElementById('unlockBtn').addEventListener('click', async () => {
+        if (!taskData || taskData.unlocked) return;
+        const btn = document.getElementById('unlockBtn');
+        const feedback = document.getElementById('adFeedback');
+        btn.disabled = true;
+        feedback.textContent = 'Loading rewarded ad...';
+        feedback.className = 'text-xs text-center text-slate-400';
+
+        try {
+          await loadMonetag(taskData.monetagZoneId);
+          await playRewardedAd(taskData);
+
+          feedback.textContent = 'Verifying reward...';
+          const res = await callServerless('verifyAd', { taskId });
+          taskData.adsWatched = res.adsWatched;
+          taskData.unlocked = res.unlocked;
+          if (res.directUrl) taskData.directUrl = res.directUrl;
+          if (res.streamtapeUrl) taskData.streamtapeUrl = res.streamtapeUrl;
+          if (res.telegramFileId) taskData.telegramFileId = res.telegramFileId;
+
+          if (!res.unlocked) {
+            renderUI(taskData);
+            feedback.textContent = 'Ad verified! Cooldown before next ad...';
+            await runVisualCooldown(3);
+            btn.disabled = false;
+            feedback.textContent = 'Ready for next ad.';
+          } else if (res.delivered) {
+            renderUI(taskData);
+            document.getElementById('statusLine').textContent = '✅ Verified! Video sent to your Telegram chat!';
+            setTimeout(() => {
+              if (tg && typeof tg.close === 'function') tg.close();
+            }, 1200);
+          } else {
+            renderUI(taskData);
+          }
+        } catch (err) {
+          feedback.textContent = err.message || 'Ad not completed. Try again.';
+          feedback.className = 'text-xs text-center text-red-400';
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById('btnWatchOnline').addEventListener('click', () => {
+        if (!taskData?.directUrl) return;
+        const wrap = document.getElementById('playerWrap');
+        const video = document.getElementById('videoPlayer');
+        wrap.classList.remove('hidden');
+
+        if (hlsInstance) {
+          hlsInstance.destroy();
+          hlsInstance = null;
+        }
+
+        const isHls = taskData.streamType === 'hls' || taskData.directUrl.toLowerCase().includes('.m3u8');
+        if (isHls && window.Hls && window.Hls.isSupported()) {
+          hlsInstance = new window.Hls();
+          hlsInstance.loadSource(taskData.directUrl);
+          hlsInstance.attachMedia(video);
+        } else {
+          video.src = taskData.directUrl;
+        }
+
+        if (!plyrInstance && window.Plyr) {
+          plyrInstance = new window.Plyr(video, { controls: ['play', 'progress', 'current-time', 'mute', 'volume', 'fullscreen'] });
+        }
+        video.play().catch(() => {});
+      });
+
+      document.getElementById('btnChromeDownload').addEventListener('click', () => {
+        const url = taskData?.directUrl || taskData?.streamtapeUrl;
+        if (!url) return;
+        if (tg && typeof tg.openLink === 'function') {
+          tg.openLink(url);
+        } else {
+          window.open(url, '_blank');
+        }
+      });
+
+      document.getElementById('btnSendChat').addEventListener('click', async () => {
+        const btn = document.getElementById('btnSendChat');
+        const out = document.getElementById('actionFeedback');
+        btn.disabled = true;
+        out.textContent = 'Sending to your Telegram chat...';
+        try {
+          const res = await callServerless('deliverToChat', { taskId });
+          out.textContent = res.message || 'Done! Check your Telegram chat.';
+          out.className = 'text-xs text-center text-emerald-400';
+        } catch (err) {
+          out.textContent = err.message || 'Failed to deliver.';
+          out.className = 'text-xs text-center text-red-400';
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById('btnRefer').addEventListener('click', () => {
+        if (!taskData) return;
+        const refUrl = `https://t.me/${taskData.botUsername}?start=ref_${taskData.userId}`;
+        const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(refUrl)}&text=${encodeURIComponent('Stream & Download 2GB+ HD Videos free in Telegram!')}`;
+        if (tg && typeof tg.openTelegramLink === 'function') {
+          tg.openTelegramLink(shareUrl);
+        } else {
+          window.open(shareUrl, '_blank');
+        }
+      });
+
+      document.getElementById('btnOfferwall').addEventListener('click', () => {
+        if (!taskData?.cpiOfferwallUrl || taskData.cpiOfferwallUrl.includes('<YOUR_')) {
+          document.getElementById('adFeedback').textContent = 'CPI Offerwall URL is not configured yet.';
+          return;
+        }
+        const sep = taskData.cpiOfferwallUrl.includes('?') ? '&' : '?';
+        document.getElementById('cpiFrame').src = `${taskData.cpiOfferwallUrl}${sep}subid=${encodeURIComponent(String(taskData.userId))}`;
+        document.getElementById('cpiModal').classList.remove('hidden');
+      });
+
+      document.getElementById('closeCpiModal').addEventListener('click', () => {
+        document.getElementById('cpiModal').classList.add('hidden');
+        document.getElementById('cpiFrame').src = 'about:blank';
+      });
+
+      async function initAdmin() {
+        document.getElementById('vipCard').classList.add('hidden');
+        document.getElementById('adminBox').classList.remove('hidden');
+        document.getElementById('mediaTitle').textContent = '🛡️ Admin Control Panel';
+        document.getElementById('sizeBadge').textContent = 'Admin';
+        const out = document.getElementById('adminFeedback');
+        try {
+          const stats = await callServerless('adminStats', {});
+          document.getElementById('statUsers').textContent = stats.totalUsers;
+          document.getElementById('statVips').textContent = stats.activeVips;
+          document.getElementById('statToday').textContent = stats.todayDownloads;
+          document.getElementById('statTotal').textContent = stats.totalDownloads;
+          document.getElementById('statusLine').textContent =
+            `Cached media: ${stats.cachedMedia} | Tasks: ${stats.totalTasks}`;
+        } catch (err) {
+          document.getElementById('statusLine').textContent = err.message || 'Admin access denied.';
+          document.getElementById('adminBox').classList.add('hidden');
+          return;
+        }
+
+        document.getElementById('btnGrantVip').onclick = async () => {
+          out.textContent = 'Updating VIP...';
+          try {
+            const res = await callServerless('adminAction', {
+              action: 'grantVip',
+              targetUserId: Number(document.getElementById('vipUserId').value),
+              hours: Number(document.getElementById('vipHours').value || 168),
+            });
+            out.textContent = res.message;
+          } catch (e) {
+            out.textContent = e.message;
+          }
+        };
+
+        document.getElementById('btnRevokeVip').onclick = async () => {
+          out.textContent = 'Revoking VIP...';
+          try {
+            const res = await callServerless('adminAction', {
+              action: 'revokeVip',
+              targetUserId: Number(document.getElementById('vipUserId').value),
+            });
+            out.textContent = res.message;
+          } catch (e) {
+            out.textContent = e.message;
+          }
+        };
+
+        document.getElementById('btnBroadcast').onclick = async () => {
+          out.textContent = 'Sending broadcast...';
+          try {
+            const res = await callServerless('adminAction', {
+              action: 'broadcast',
+              text: document.getElementById('broadcastText').value,
+            });
+            out.textContent = res.message;
+          } catch (e) {
+            out.textContent = e.message;
+          }
+        };
+      }
+
+      async function boot() {
+        if (isAdminMode) {
+          await initAdmin();
+          return;
+        }
+        if (!taskId) {
+          document.getElementById('mediaTitle').textContent = 'No task selected';
+          document.getElementById('statusLine').textContent = 'Paste any video or file link in the bot chat to start.';
+          document.getElementById('sizeBadge').textContent = 'Ready';
+          return;
+        }
+        try {
+          const data = await callServerless('getTask', { taskId });
+          renderUI(data);
+        } catch (err) {
+          document.getElementById('mediaTitle').textContent = 'Error loading task';
+          document.getElementById('statusLine').textContent = err.message || 'Please try again from the bot chat.';
+        }
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>
