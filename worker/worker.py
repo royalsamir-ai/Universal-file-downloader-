@@ -7,6 +7,7 @@ from pyrogram import Client
 API_ID = int(os.environ.get("TG_API_ID") or 0)
 API_HASH = os.environ.get("TG_API_HASH") or ""
 BOT_TOKEN = os.environ["BOT_TOKEN"]
+DEVUPLOADS_API_KEY = os.environ.get("DEVUPLOADS_API_KEY") or ""
 TASK_ID = os.environ["TASK_ID"]
 USER_ID = os.environ["USER_ID"]
 URL_HASH = os.environ["URL_HASH"]
@@ -99,18 +100,67 @@ def upload_via_pyrogram(filepath: str, caption: str) -> None:
                 )
 
 
+def upload_via_devuploads(filepath: str) -> str:
+    if not DEVUPLOADS_API_KEY:
+        raise RuntimeError("DEVUPLOADS_API_KEY not configured for >48MB fallback.")
+    srv_resp = requests.get(
+        f"https://devuploads.com/api/upload/server?key={DEVUPLOADS_API_KEY}",
+        timeout=30,
+    ).json()
+    upload_url = srv_resp.get("result")
+    sess_id = srv_resp.get("sess_id")
+    if srv_resp.get("status") != 200 or not upload_url:
+        raise RuntimeError(f"DevUploads server fetch failed: {srv_resp}")
+
+    with open(filepath, "rb") as f:
+        up_resp = requests.post(
+            upload_url,
+            data={"sess_id": sess_id, "utype": "prem"},
+            files={"file": f},
+            timeout=600,
+        ).json()
+
+    if isinstance(up_resp, list) and up_resp and up_resp[0].get("file_code"):
+        return f"https://devuploads.com/{up_resp[0]['file_code']}"
+    raise RuntimeError(f"DevUploads upload failed: {up_resp}")
+
+
+def notify_user_link(download_url: str, size_mb: float) -> None:
+    if not USER_ID or str(USER_ID) == "0":
+        return
+    requests.post(
+        f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+        json={
+            "chat_id": str(USER_ID),
+            "text": f"☁️ <b>Your HD File is Ready!</b> (~{size_mb:.1f} MB)\n\nTap below to download:",
+            "parse_mode": "HTML",
+            "reply_markup": {
+                "inline_keyboard": [[{"text": "🚀 Download on DevUploads (HD)", "url": download_url}]]
+            },
+        },
+        timeout=30,
+    )
+
+
 def main():
     filepath = download_media(TARGET_URL)
     size = os.path.getsize(filepath)
-    if size > MAX_BYTES:
-        raise RuntimeError(f"Downloaded file ({size} bytes) exceeds 1.95GB Telegram limit.")
-
+    size_mb = size / (1024 * 1024)
     caption = f"#TASK:{TASK_ID}:{USER_ID}:{URL_HASH}"
 
     if size <= BOT_API_LIMIT:
         upload_via_bot_api(filepath, caption)
-    else:
-        upload_via_pyrogram(filepath, caption)
+        return
+
+    if size <= MAX_BYTES:
+        try:
+            upload_via_pyrogram(filepath, caption)
+            return
+        except Exception as e:
+            print(f"Pyrogram upload failed ({e}), falling back to DevUploads...")
+
+    dl_url = upload_via_devuploads(filepath)
+    notify_user_link(dl_url, size_mb)
 
 
 if __name__ == "__main__":
