@@ -22,7 +22,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
       - name: Install Python dependencies
-        run: pip install --no-cache-dir yt-dlp pyrogram tgcrypto
+        run: pip install --no-cache-dir yt-dlp pyrogram tgcrypto requests
 
       - name: Run 2GB Downloader & Pyrogram Uploader
         env:
