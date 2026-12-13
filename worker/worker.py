@@ -8,6 +8,7 @@ API_ID = int(os.environ.get("TG_API_ID") or 0)
 API_HASH = os.environ.get("TG_API_HASH") or ""
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 DEVUPLOADS_API_KEY = os.environ.get("DEVUPLOADS_API_KEY") or ""
+YT_COOKIES = os.environ.get("YT_COOKIES") or ""
 TASK_ID = os.environ["TASK_ID"]
 USER_ID = os.environ["USER_ID"]
 URL_HASH = os.environ["URL_HASH"]
@@ -29,8 +30,13 @@ def download_media(url: str, out_dir: str = "downloads") -> str:
         "-f", "bv*[filesize<1950M]+ba/b[filesize<1950M]/b",
         "--merge-output-format", "mp4",
         "-o", template,
-        url,
     ]
+    if YT_COOKIES.strip():
+        cookies_path = os.path.join(out_dir, "cookies.txt")
+        with open(cookies_path, "w", encoding="utf-8") as cf:
+            cf.write(YT_COOKIES)
+        cmd.extend(["--cookies", cookies_path])
+    cmd.append(url)
     subprocess.run(cmd, check=True)
     files = sorted(glob.glob(os.path.join(out_dir, "*")), key=os.path.getmtime, reverse=True)
     if not files:
