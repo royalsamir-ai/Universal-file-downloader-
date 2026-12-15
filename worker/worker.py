@@ -21,6 +21,13 @@ MAX_BYTES = int(1.95 * 1024 * 1024 * 1024)  # 1.95 GB
 
 def download_media(url: str, out_dir: str = "downloads") -> str:
     os.makedirs(out_dir, exist_ok=True)
+    # Clean any leftover files in out_dir
+    for old in glob.glob(os.path.join(out_dir, "*")):
+        try:
+            os.remove(old)
+        except OSError:
+            pass
+
     template = os.path.join(out_dir, "%(title).80s.%(ext)s")
     cmd = [
         "yt-dlp",
@@ -31,14 +38,27 @@ def download_media(url: str, out_dir: str = "downloads") -> str:
         "--merge-output-format", "mp4",
         "-o", template,
     ]
+    cookies_path = None
     if YT_COOKIES.strip():
-        cookies_path = os.path.join(out_dir, "cookies.txt")
+        # Write cookies outside out_dir so it is NEVER picked up as a downloaded file
+        cookies_path = os.path.abspath("yt_cookies.txt")
         with open(cookies_path, "w", encoding="utf-8") as cf:
             cf.write(YT_COOKIES)
         cmd.extend(["--cookies", cookies_path])
     cmd.append(url)
-    subprocess.run(cmd, check=True)
-    files = sorted(glob.glob(os.path.join(out_dir, "*")), key=os.path.getmtime, reverse=True)
+    try:
+        subprocess.run(cmd, check=True)
+    finally:
+        if cookies_path and os.path.exists(cookies_path):
+            try:
+                os.remove(cookies_path)
+            except OSError:
+                pass
+
+    files = [
+        f for f in sorted(glob.glob(os.path.join(out_dir, "*")), key=os.path.getmtime, reverse=True)
+        if os.path.isfile(f) and not f.endswith((".txt", ".part", ".ytdl", ".tmp"))
+    ]
     if not files:
         raise RuntimeError("yt-dlp finished but no output file was found.")
     return files[0]
