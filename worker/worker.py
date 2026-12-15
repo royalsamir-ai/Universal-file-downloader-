@@ -26,7 +26,7 @@ def download_media(url: str, out_dir: str = "downloads") -> str:
         "yt-dlp",
         "--no-playlist",
         "--js-runtimes", "node",
-        "--extractor-args", "youtube:player_client=android,ios,mweb",
+        "--remote-components", "ejs:github",
         "-f", "bv*[filesize<1950M]+ba/b[filesize<1950M]/b",
         "--merge-output-format", "mp4",
         "-o", template,
