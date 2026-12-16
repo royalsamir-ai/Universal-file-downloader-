@@ -2,6 +2,7 @@ import os
 import subprocess
 import glob
 import requests
+import imageio_ffmpeg
 from pyrogram import Client
 
 API_ID = int(os.environ.get("TG_API_ID") or 0)
@@ -33,6 +34,7 @@ def download_media(url: str, out_dir: str = "downloads") -> str:
     cmd = [
         "yt-dlp",
         "--no-playlist",
+        "--ffmpeg-location", imageio_ffmpeg.get_ffmpeg_exe(),
         "--js-runtimes", "node",
         "--remote-components", "ejs:github",
         "-f", "bv*[ext=mp4][filesize<1950M]+ba[ext=m4a]/b[ext=mp4][filesize<1950M]/bv*[filesize<1950M]+ba/b",
