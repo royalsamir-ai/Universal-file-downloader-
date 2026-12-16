@@ -9,6 +9,7 @@ API_HASH = os.environ.get("TG_API_HASH") or ""
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 DEVUPLOADS_API_KEY = os.environ.get("DEVUPLOADS_API_KEY") or ""
 YT_COOKIES = os.environ.get("YT_COOKIES") or ""
+TUTORIAL_URL = os.environ.get("TUTORIAL_URL") or ""
 TASK_ID = os.environ["TASK_ID"]
 USER_ID = os.environ["USER_ID"]
 URL_HASH = os.environ["URL_HASH"]
@@ -156,6 +157,11 @@ def upload_via_devuploads(filepath: str) -> str:
 def notify_user_link(download_url: str, size_mb: float) -> None:
     if not USER_ID or str(USER_ID) == "0":
         return
+    tutorial_btn = (
+        {"text": "How to Download 🤨", "url": TUTORIAL_URL}
+        if TUTORIAL_URL.startswith("http")
+        else {"text": "How to Download 🤨", "callback_data": "how_to_download"}
+    )
     requests.post(
         f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
         json={
@@ -163,7 +169,10 @@ def notify_user_link(download_url: str, size_mb: float) -> None:
             "text": f"☁️ <b>Your HD File is Ready!</b> (~{size_mb:.1f} MB)\n\nTap below to download:",
             "parse_mode": "HTML",
             "reply_markup": {
-                "inline_keyboard": [[{"text": "🚀 Download on DevUploads (HD)", "url": download_url}]]
+                "inline_keyboard": [
+                    [{"text": "Click Here to Download 💚", "url": download_url}],
+                    [tutorial_btn],
+                ]
             },
         },
         timeout=30,

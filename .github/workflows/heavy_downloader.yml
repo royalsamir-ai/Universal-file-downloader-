@@ -17,12 +17,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
-      - name: Install FFmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+          cache: 'pip'
+          cache-dependency-path: 'worker/requirements.txt'
 
       - name: Install Python dependencies
-        run: pip install --no-cache-dir yt-dlp pyrogram tgcrypto requests
+        run: pip install --no-cache-dir -r worker/requirements.txt
 
       - name: Run 2GB Downloader & Pyrogram Uploader
         env:
@@ -36,4 +35,5 @@ jobs:
           URL_HASH: ${{ github.event.client_payload.url_hash }}
           TARGET_URL: ${{ github.event.client_payload.url }}
           STORAGE_CHANNEL_ID: ${{ github.event.client_payload.storage_channel_id }}
+          TUTORIAL_URL: ${{ github.event.client_payload.tutorial_url }}
         run: python worker/worker.py
