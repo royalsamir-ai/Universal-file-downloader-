@@ -1,7 +1,9 @@
 import os
-import subprocess
+import time
 import glob
+import subprocess
 import requests
+import yt_dlp
 import imageio_ffmpeg
 from pyrogram import Client
 
@@ -13,6 +15,7 @@ YT_COOKIES = os.environ.get("YT_COOKIES") or ""
 TUTORIAL_URL = os.environ.get("TUTORIAL_URL") or ""
 TASK_ID = os.environ["TASK_ID"]
 USER_ID = os.environ["USER_ID"]
+STATUS_MSG_ID = int(os.environ.get("STATUS_MSG_ID") or 0)
 URL_HASH = os.environ["URL_HASH"]
 TARGET_URL = os.environ["TARGET_URL"]
 STORAGE_CHANNEL_ID = int(os.environ["STORAGE_CHANNEL_ID"])
@@ -20,38 +23,87 @@ STORAGE_CHANNEL_ID = int(os.environ["STORAGE_CHANNEL_ID"])
 BOT_API_LIMIT = 48 * 1024 * 1024  # 48 MB
 MAX_BYTES = int(1.95 * 1024 * 1024 * 1024)  # 1.95 GB
 
+_last_edit_ts = 0.0
+_last_text = ""
+
+
+def make_bar(pct: int) -> str:
+    filled = max(0, min(10, round(pct / 10)))
+    return "[" + ("█" * filled) + ("░" * (10 - filled)) + "]"
+
+
+def update_progress(text: str, force: bool = False) -> None:
+    global _last_edit_ts, _last_text
+    if not USER_ID or str(USER_ID) == "0" or not STATUS_MSG_ID:
+        return
+    now = time.time()
+    if not force and (now - _last_edit_ts < 1.5 or text == _last_text):
+        return
+    _last_edit_ts = now
+    _last_text = text
+    try:
+        requests.post(
+            f"https://api.telegram.org/bot{BOT_TOKEN}/editMessageText",
+            json={
+                "chat_id": str(USER_ID),
+                "message_id": STATUS_MSG_ID,
+                "text": text,
+                "parse_mode": "HTML",
+            },
+            timeout=8,
+        )
+    except Exception:
+        pass
+
 
 def download_media(url: str, out_dir: str = "downloads") -> str:
     os.makedirs(out_dir, exist_ok=True)
-    # Clean any leftover files in out_dir
     for old in glob.glob(os.path.join(out_dir, "*")):
         try:
             os.remove(old)
         except OSError:
             pass
 
+    update_progress(f"⚡ Fetching HD Stream... 25% 💚\n{make_bar(25)}", force=True)
+
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
     template = os.path.join(out_dir, "%(title).80s.%(ext)s")
-    cmd = [
-        "yt-dlp",
-        "--no-playlist",
-        "--ffmpeg-location", imageio_ffmpeg.get_ffmpeg_exe(),
-        "--js-runtimes", "node",
-        "--remote-components", "ejs:github",
-        "-f", "bv*[ext=mp4][filesize<1950M]+ba[ext=m4a]/b[ext=mp4][filesize<1950M]/bv*[filesize<1950M]+ba/b",
-        "--merge-output-format", "mp4",
-        "--remux-video", "mp4",
-        "-o", template,
-    ]
+
+    def on_progress(d):
+        if d.get("status") == "downloading":
+            total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+            downloaded = d.get("downloaded_bytes") or 0
+            if total > 0:
+                raw_pct = downloaded / total
+                overall_pct = int(30 + raw_pct * 55)  # 30% -> 85%
+                update_progress(f"📥 Downloading HD Video... {overall_pct}% 💚\n{make_bar(overall_pct)}")
+        elif d.get("status") == "finished":
+            update_progress(f"🎬 Merging Video &amp; Audio... 90% 💚\n{make_bar(90)}", force=True)
+
+    ydl_opts = {
+        "noplaylist": True,
+        "ffmpeg_location": ffmpeg_exe,
+        "format": "bv*[ext=mp4][filesize<1950M]+ba[ext=m4a]/b[ext=mp4][filesize<1950M]/bv*[filesize<1950M]+ba/b",
+        "merge_output_format": "mp4",
+        "outtmpl": template,
+        "progress_hooks": [on_progress],
+        "postprocessors": [{"key": "FFmpegVideoRemuxer", "preferedformat": "mp4"}],
+        "js_runtimes": {"node": {}},
+        "remote_components": ["ejs:github"],
+        "quiet": True,
+        "no_warnings": True,
+    }
+
     cookies_path = None
     if YT_COOKIES.strip():
-        # Write cookies outside out_dir so it is NEVER picked up as a downloaded file
         cookies_path = os.path.abspath("yt_cookies.txt")
         with open(cookies_path, "w", encoding="utf-8") as cf:
             cf.write(YT_COOKIES)
-        cmd.extend(["--cookies", cookies_path])
-    cmd.append(url)
+        ydl_opts["cookiefile"] = cookies_path
+
     try:
-        subprocess.run(cmd, check=True)
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            ydl.download([url])
     finally:
         if cookies_path and os.path.exists(cookies_path):
             try:
@@ -65,7 +117,16 @@ def download_media(url: str, out_dir: str = "downloads") -> str:
     ]
     if not files:
         raise RuntimeError("yt-dlp finished but no output file was found.")
-    return files[0]
+
+    filepath = files[0]
+    # Guarantee <2GB video is .mp4 container
+    if not filepath.lower().endswith(".mp4") and filepath.lower().endswith((".webm", ".mkv", ".mov")):
+        mp4_path = os.path.splitext(filepath)[0] + ".mp4"
+        subprocess.run([ffmpeg_exe, "-y", "-i", filepath, "-c", "copy", mp4_path], check=False)
+        if os.path.exists(mp4_path) and os.path.getsize(mp4_path) > 0:
+            filepath = mp4_path
+
+    return filepath
 
 
 def upload_via_bot_api(filepath: str, caption: str) -> None:
@@ -74,7 +135,6 @@ def upload_via_bot_api(filepath: str, caption: str) -> None:
     field = "video" if is_video else "document"
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/{method}"
 
-    # Upload to Storage Channel first to get file_id
     with open(filepath, "rb") as f:
         data = {"chat_id": str(STORAGE_CHANNEL_ID), "caption": caption}
         if is_video:
@@ -85,7 +145,6 @@ def upload_via_bot_api(filepath: str, caption: str) -> None:
     if not resp.ok or not res_json.get("ok"):
         raise RuntimeError(f"Bot API upload failed: {res_json}")
 
-    # Forward/send directly to USER_ID using the uploaded file_id (bots don't receive own channel_post webhooks)
     if USER_ID and str(USER_ID) != "0":
         msg = res_json.get("result", {})
         file_id = (msg.get("video") or msg.get("document") or {}).get("file_id")
@@ -188,19 +247,24 @@ def main():
     size_mb = size / (1024 * 1024)
     caption = f"#TASK:{TASK_ID}:{USER_ID}:{URL_HASH}"
 
+    update_progress(f"🚀 Sending to your Chat... 98% 💚\n{make_bar(98)}", force=True)
+
     if size <= BOT_API_LIMIT:
         upload_via_bot_api(filepath, caption)
+        update_progress("✅ Delivered! Enjoy your HD Video 💚✨", force=True)
         return
 
     if size <= MAX_BYTES:
         try:
             upload_via_pyrogram(filepath, caption)
+            update_progress("✅ Delivered! Enjoy your HD Video 💚✨", force=True)
             return
         except Exception as e:
             print(f"Pyrogram upload failed ({e}), falling back to DevUploads...")
 
     dl_url = upload_via_devuploads(filepath)
     notify_user_link(dl_url, size_mb)
+    update_progress("✅ Cloud Link Ready! 💚✨", force=True)
 
 
 if __name__ == "__main__":
@@ -214,11 +278,14 @@ if __name__ == "__main__":
             else:
                 text = f"❌ Cloud download failed: {msg[:180]}"
             try:
-                requests.post(
-                    f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
-                    json={"chat_id": str(USER_ID), "text": text},
-                    timeout=15,
-                )
+                if STATUS_MSG_ID:
+                    update_progress(text, force=True)
+                else:
+                    requests.post(
+                        f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+                        json={"chat_id": str(USER_ID), "text": text},
+                        timeout=15,
+                    )
             except Exception:
                 pass
         raise

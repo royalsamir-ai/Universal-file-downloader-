@@ -32,6 +32,7 @@ jobs:
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
           TASK_ID: ${{ github.event.client_payload.task_id }}
           USER_ID: ${{ github.event.client_payload.user_id }}
+          STATUS_MSG_ID: ${{ github.event.client_payload.message_id }}
           URL_HASH: ${{ github.event.client_payload.url_hash }}
           TARGET_URL: ${{ github.event.client_payload.url }}
           STORAGE_CHANNEL_ID: ${{ github.event.client_payload.storage_channel_id }}
