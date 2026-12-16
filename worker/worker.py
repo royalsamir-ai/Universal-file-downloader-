@@ -35,8 +35,9 @@ def download_media(url: str, out_dir: str = "downloads") -> str:
         "--no-playlist",
         "--js-runtimes", "node",
         "--remote-components", "ejs:github",
-        "-f", "bv*[filesize<1950M]+ba/b[filesize<1950M]/b",
+        "-f", "bv*[ext=mp4][filesize<1950M]+ba[ext=m4a]/b[ext=mp4][filesize<1950M]/bv*[filesize<1950M]+ba/b",
         "--merge-output-format", "mp4",
+        "--remux-video", "mp4",
         "-o", template,
     ]
     cookies_path = None
